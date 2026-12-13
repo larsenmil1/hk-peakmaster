@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HK Peakmaster dashboard</title>
+<meta name="claude:search" content="A tabbed dashboard for the Hong Kong Peakmaster peak-bagging challenge, styled like a topographic survey map with illustrated mountain banners. Tabs cover a contour-map route planner with a leaderboard strategy for a chosen player, summit weather ribbons, community statistics with the leaderboard and mountain-skyline charts, and a crew summit log of 262 peak stamps.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800;900&family=Overpass+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--sea:light-dark(#bfe3ee,#0f2f3c);--land:light-dark(#fbfbf2,#0d1c24);--paper:light-dark(#ffffff,#132a35);--ink:light-dark(#13242e,#e6f0f2);--mute:light-dark(#566872,#9fb3bb);--line:light-dark(#dcdfcd,#24404c);--brown:light-dark(#a8551b,#e0965c);--mag:light-dark(#d6127e,#ff5fb0);--g:#9fd8a9;--y:#f2d68a;--r:#f0a48f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--land);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:900;line-height:1.05;margin:0 0 .4em}h2{font-size:clamp(28px,4vw,46px);letter-spacing:-.01em}h3{font-size:18px;font-weight:800}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}.mute{color:var(--mute);font-size:14px}.scroll{overflow-x:auto}
+button,select,input{font:inherit;font-size:16px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:0 10px}
+button{cursor:pointer;font-weight:600}:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+.num{font-family:"Overpass Mono",ui-monospace,monospace}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+#ticker{background:var(--ink);color:var(--land);display:flex;overflow:hidden;font-size:15px;position:relative;z-index:3}
+#ticker b.lab{background:var(--mag);color:#fff;padding:10px 14px;flex:none;font-weight:900}
+#tk{display:flex;gap:40px;white-space:nowrap;padding:10px 0;animation:roll 12s linear infinite;flex:none}
+#ticker:hover #tk{animation-play-state:paused}#tk span{flex:none}#tk em{font-style:normal;color:var(--sea);font-weight:800}
+@keyframes roll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){#tkw{overflow-x:auto!important}}
+</style>
+<div id="rstat" hidden role="status"></div>
+<div id="ticker" role="region" aria-label="Latest achievements"><b class="lab">LATEST</b><div id="tkw" style="overflow:hidden;flex:1"><div id="tk"></div></div></div>
+
+<style>
+#tabs{position:sticky;top:0;z-index:5;background:var(--ink);display:flex;gap:4px;padding:8px 12px 0;overflow-x:auto}
+#tabs button{flex:none;border:0;border-radius:8px 8px 0 0;background:transparent;color:var(--land);font-weight:800;padding:0 18px;min-height:46px}
+#tabs button[aria-selected=true]{background:var(--land);color:var(--ink)}
+#tabs button:not([aria-selected=true]):hover{background:color-mix(in srgb,var(--land) 15%,transparent)}
+[data-tab][hidden]{display:none!important}
+#upd{margin-left:auto;display:flex;align-items:center;gap:8px;padding:0 4px 6px;flex:none}
+#asofT{color:var(--sea);font-size:13px;white-space:nowrap}
+#refresh{min-height:36px;border:0;background:var(--mag);color:#fff;font-weight:800;font-size:14px;padding:0 14px;border-radius:18px}
+#refresh:disabled{opacity:.6}
+#rstat{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--land);padding:10px 16px;border-radius:10px;font-weight:700;z-index:20;max-width:92vw}
+@media(max-width:700px){#asofT{display:none}}
+</style>
+<nav id="tabs" role="tablist" aria-label="Pages"><button role="tab" data-t="crew" aria-selected="true"><span class="lg">Crew summit log</span><span class="sm">Crew log</span></button><button role="tab" data-t="planner" aria-selected="false"><span class="lg">Map &amp; planner</span><span class="sm">Planner</span></button><button role="tab" data-t="weather" aria-selected="false"><span class="lg">Weather</span><span class="sm">Weather</span></button><button role="tab" data-t="community" aria-selected="false"><span class="lg">Community</span><span class="sm">Stats</span></button><div id="upd"><span id="asofT"></span><button id="refresh" hidden>Refresh</button></div></nav>
+
+<style>
+#hero{position:relative;background:var(--land);border-bottom:2px solid var(--ink)}
+#map{display:block;width:100%;height:min(88vh,860px);min-height:680px;background:var(--land)}
+.legend{position:absolute;top:20px;left:20px;width:min(380px,40%);background:var(--paper);border:2px solid var(--ink);padding:18px 18px 14px;box-shadow:6px 6px 0 var(--ink);max-height:calc(100% - 40px);overflow:auto}
+.legend .cap{font-size:13px;font-weight:700;color:var(--brown)}
+.legend h1{font-size:clamp(24px,2.3vw,32px);margin:.15em 0 .3em}
+.legend #lede{font-size:14px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.legend p{margin:0 0 12px;font-size:15px}
+.ctl{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ctl label{display:grid;gap:2px;font-size:12px;font-weight:700;color:var(--mute)}
+.ctl .chk{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink);font-weight:600}.chk input{width:20px;height:20px;min-height:auto}
+.key{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line);font-size:14px;align-items:baseline}
+.key b{font-weight:900;font-size:20px;color:var(--brown);text-align:right}
+#routes{position:absolute;left:calc(min(380px,40%) + 40px);right:0;bottom:10px;display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-left:4px;padding:4px 20px 8px 4px}
+.rt{flex:0 0 232px;scroll-snap-align:start;text-align:left;background:var(--paper);border:2px solid var(--ink);border-radius:0;padding:7px 10px;font-weight:400;height:auto;line-height:1.3;max-height:128px;overflow:hidden}
+.rt.on{border-color:var(--mag);box-shadow:4px 4px 0 var(--mag)}
+.rt .t{font-weight:900;font-size:14px;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}.rt .m{font-size:12px;color:var(--mute);margin:1px 0 3px}.rt .pk{font-size:12.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.rt .badge{font-size:11px}.rt>div:last-child{margin-top:3px!important}
+.badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:800;color:#13242e}
+.rnav{position:absolute;right:20px;top:20px;display:flex;gap:6px}
+.rnav button{border:2px solid var(--ink);border-radius:0;font-weight:900;width:44px;padding:0}
+@media(max-width:860px){#hero{display:flex;flex-direction:column}.legend{order:-1}#map{height:420px;min-height:0}.legend{position:static;width:auto;max-height:none;margin:16px;box-shadow:4px 4px 0 var(--ink)}#routes{position:static;padding:4px 16px 16px}.rnav{display:none}}
+</style>
+<section id="hero" data-tab="planner">
+<svg id="map" role="img" aria-label="Contour map of Hong Kong Peakmaster peaks with the selected route"></svg>
+<aside class="legend">
+<div class="cap" id="capDate">Hong Kong Peakmaster</div>
+<h1 id="headline">Loading the latest numbers…</h1>
+<p id="lede"></p>
+<div class="ctl">
+<label style="grid-column:1/-1">Plan for<select id="fWho"><option value="L">Lars van Beelen</option><option value="S">Stephan Smeets</option><option value="V">Victor Abad</option><option value="D">Dirk Schraven</option></select></label><label>Area<select id="fArea"></select></label>
+<label>Day<select id="fDay"></select></label>
+<label>Zone<select id="fZone"><option value="all">Both zones</option><option value="W">HK Wolfgang</option><option value="2">Hong Kong II</option></select></label>
+<label>Peaks per hike<select id="fN"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>8</option></select></label>
+<label>Max gap<select id="fHop"><option value="1">1 km</option><option value="1.5">1.5 km</option><option value="2" selected>2 km</option><option value="3">3 km</option><option value="4">4 km</option></select></label>
+<div style="display:grid;gap:2px;align-content:end"><label class="chk"><input type="checkbox" id="fNew" checked>Skip peaks done</label><label class="chk"><input type="checkbox" id="fGem">Hidden gems</label><label class="chk"><input type="checkbox" id="fCrew">Crew overdue</label></div>
+</div>
+<div class="key" id="kpis"></div>
+</aside>
+<div class="rnav"><button id="prev" aria-label="Previous route">‹</button><button id="next" aria-label="Next route">›</button></div>
+<div id="routes" aria-label="Suggested routes"></div>
+</section>
+<style>
+#focus{padding:34px 0;background:var(--land);border-bottom:2px solid var(--ink)}
+.fgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:960px){.fgrid{grid-template-columns:minmax(0,1fr)}}
+.step{border:2px solid var(--ink);padding:16px;background:var(--paper)}
+.step .no{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--mag);color:#fff;font-weight:900;margin-right:6px}
+.lad{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;font-size:14px;align-items:center;margin-top:8px}
+.lad i{display:block;height:10px;background:var(--brown)}.lad .me{color:var(--mag);font-weight:900}
+.mini{display:block;width:100%;text-align:left;margin-top:8px;border:1.5px solid var(--ink);border-radius:0;padding:8px 10px;height:auto;font-weight:400;font-size:14px;line-height:1.35}
+.mini b{font-weight:900}.mini.on{border-color:var(--mag);box-shadow:3px 3px 0 var(--mag)}
+</style>
+<section id="focus" data-tab="planner"><div class="wrap">
+<h2 id="fTitle"></h2><p id="fLede" style="max-width:72ch;margin:0 0 18px"></p>
+<div class="fgrid" id="fGrid"></div>
+<p class="mute" style="margin:14px 0 0">On the HK Wolfgang leaderboard, rank goes first by completed rounds, then by peaks in the current round. Current-round peaks come from each player's Peakmaster history and match their official scores. Leaderboard read <span class="asof"></span>.</p>
+</div></section>
+
+<style>
+#weather{padding:48px 0;background:var(--sea)}
+.wlay{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:28px}
+@media(max-width:900px){.wlay{grid-template-columns:minmax(0,1fr)}}
+.rib{display:grid;grid-template-columns:150px repeat(7,minmax(58px,1fr));min-width:640px;align-items:stretch}
+.rib .dh{font-size:12px;font-weight:800;color:var(--mute);padding:0 4px 6px}
+.rib .an{font-weight:800;font-size:14px;line-height:1.2;padding:8px 8px 8px 0;align-self:center}
+.rib .an span{display:block;font-weight:400;font-size:12px;color:var(--mute)}
+.seg{border:0;border-radius:0;min-height:58px;padding:4px 2px;margin:3px 0;font-size:12px;font-weight:700;color:#13242e;line-height:1.2;text-align:center}
+.seg b{display:block;font-size:18px;font-weight:900}
+.seg.first{border-radius:29px 0 0 29px}.seg.last{border-radius:0 29px 29px 0}
+.seg.sel{box-shadow:inset 0 0 0 3px var(--mag)}
+.s3{background:var(--g)}.s2{background:var(--y)}.s1{background:var(--r)}
+#detail{margin-top:14px;background:var(--land);border:2px solid var(--ink);padding:14px 16px}
+#hourly{display:flex;gap:16px;flex-wrap:wrap;margin-top:6px;font-size:14px}
+.obs{background:var(--land);border:2px solid var(--ink);padding:16px;box-shadow:6px 6px 0 var(--ink)}
+.obs .fd{display:grid;grid-template-columns:58px 1fr auto;gap:8px;padding:6px 0;border-top:1px dashed var(--line);font-size:14px}
+</style>
+<section id="weather" data-tab="weather" hidden><div class="band" style="--y0:0" data-img="img/weather.webp" data-y="35%"><div class="wrap"><h2>Seven days of summit weather</h2><p>Sun, cloud and rain on the ridges, area by area</p></div><small>Illustration made with Canva</small></div><div class="wrap">
+<p class="mute" style="max-width:66ch;color:var(--ink)">Forecast at summit height for each area. Green is a good hiking day, amber means take care, red is poor. Tap a day to plan routes for it on the map.</p>
+<div class="wlay">
+<div><div class="scroll"><div class="rib" id="rib"></div></div>
+<div id="detail"><h3 id="hTitle" style="margin:0"></h3><div id="hourly"></div><p class="mute" id="hMeta" style="margin:6px 0 0"></p></div></div>
+<div class="obs"><h3>Observatory says</h3><p id="flw" style="margin:0 0 8px;font-size:15px"></p><p class="mute" id="warn" style="margin:0 0 10px"></p><div id="fnd"></div></div>
+</div>
+<p class="mute" style="margin-top:18px;color:var(--ink)"><span id="wxStamp"></span> Sources: Open-Meteo forecast and the Hong Kong Observatory open data API. Check <a href="https://www.hko.gov.hk/en/" style="color:var(--mag)">hko.gov.hk</a> before you set off.</p>
+</div></section>
+
+<style>
+#stats{padding:56px 0}
+.spread{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:32px;align-items:end;border-bottom:2px solid var(--ink);padding-bottom:28px}
+@media(max-width:860px){.spread{grid-template-columns:minmax(0,1fr)}}
+.giant{font-size:clamp(96px,16vw,200px);font-weight:900;line-height:.85;color:var(--mag);letter-spacing:-.04em}
+.hist{display:flex;align-items:flex-end;gap:3px;height:170px}.hist div{flex:1;background:var(--brown)}.hist div.k{background:var(--mag)}
+.hx{display:flex;gap:3px;font-size:11px;color:var(--mute)}.hx span{flex:1;text-align:center}
+.tabs{display:flex;gap:6px;margin-bottom:10px}.tabs button{border:2px solid var(--ink);border-radius:0;font-size:14px}.tabs button[aria-pressed=true]{background:var(--ink);color:var(--land)}
+.sky{display:flex;align-items:flex-end;gap:2px;margin-top:14px;border-bottom:2px solid var(--ink)}
+.sky div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;text-align:center}
+.sky i{display:block;width:100%;clip-path:polygon(50% 0,100% 100%,0 100%);background:var(--brown)}
+.sky.g i{background:var(--mag)}
+.sky small{font-size:12px;font-weight:800;margin-bottom:3px}
+.skyn{display:flex;gap:2px}.skyn span{flex:1;font-size:12px;line-height:1.2;text-align:center;padding-top:6px;overflow-wrap:anywhere}
+.blk{padding:28px 0;border-bottom:2px solid var(--ink)}
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:28px}
+.bar{display:grid;grid-template-columns:minmax(100px,140px) 1fr auto;gap:8px;align-items:center;font-size:14px;margin:5px 0}
+.bar i{display:block;height:12px;background:var(--brown)}
+#scat{width:100%;height:300px;display:block}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 6px;border-bottom:1px dashed var(--line);font-size:14px}th{font-size:12px;color:var(--mute)}
+</style>
+<section id="stats" data-tab="community" hidden><div class="band" style="--y0:0" data-img="img/summits.webp" data-y="45%"><div class="wrap"><h2>How Hong Kong is climbing</h2><p>Rounds, crowns and the busiest and quietest summits</p></div><small>Illustration made with Canva</small></div><div class="wrap">
+<div class="spread">
+<div><div class="giant" id="gN"></div><h2 style="margin-top:.2em" id="gH"></h2><p class="mute" id="gP"></p></div>
+<div><div class="tabs"><button aria-pressed="true" data-h="W">HK Wolfgang</button><button aria-pressed="false" data-h="2">Hong Kong II</button></div><div class="hist" id="hist"></div><div class="hx" id="hx"></div><p class="mute" id="hn" style="margin:6px 0 0"></p></div>
+</div>
+<div class="blk"><h3>Quiet trophies: the least climbed peaks over 300 m</h3><p class="mute" style="margin:0">Each triangle is drawn to the peak's height. The number above it is how many ascents it has ever had.</p><div class="sky g" id="skyG"></div><div class="skyn" id="skyGn"></div></div>
+<div class="blk"><h3>The busiest peaks</h3><p class="mute" style="margin:0" id="busyNote">Here each triangle's height is its number of ascents.</p><div class="sky" id="skyB"></div><div class="skyn" id="skyBn"></div></div>
+<div class="blk three">
+<div><h3>Height against popularity</h3><svg id="scat" role="img" aria-label="Elevation against ascents"></svg><p class="mute" style="margin:0">Pink dots are peaks of 450 m or more with fewer than 1,500 ascents. The ascents axis is a log scale.</p></div>
+<div><h3>HK Wolfgang leaderboard, top 60</h3><div style="max-height:520px;overflow:auto"><table id="lb"></table></div><p class="mute" style="margin:6px 0 0">Ranked by completed rounds, then by peaks in the current round. The crew is highlighted.</p></div>
+<div><h3>Climbing fastest this week</h3><table class="stack" id="mv"></table><h3 style="margin-top:22px">Peaks per district</h3><div id="dist"></div></div>
+</div>
+<div class="blk" style="border:0"><h3>Combos people actually did this weekend</h3><div id="combos" class="three" style="gap:4px 28px;font-size:15px"></div><p class="mute" style="margin:8px 0 0">From the latest 50 activities logged in HK Wolfgang.</p></div>
+</div></section>
+
+<style>
+#log{padding:40px 0;background:var(--sea)}
+.crew{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:14px;margin:16px 0 26px}
+.cc{background:var(--land);border:2px solid var(--ink);padding:14px;box-shadow:5px 5px 0 var(--c)}
+.cc h3{display:flex;align-items:center;gap:10px;margin:0 0 8px}.av{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--c);color:#fff;font-weight:900;flex:none}
+.zl{display:grid;grid-template-columns:96px 1fr auto;gap:8px;align-items:center;font-size:13px;margin:4px 0}
+.zl i{display:block;height:8px;background:var(--line)}.zl i b{display:block;height:100%;background:var(--c)}
+.cc .fav{font-size:13px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.dg{margin-bottom:18px}.dg h3{font-size:15px;margin-bottom:6px}
+.stamps{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px}
+.st{position:relative;text-align:left;background:var(--land);border:1.5px dashed var(--ink);border-radius:4px;padding:7px 8px 7px 20px;font-size:13px;line-height:1.2;font-weight:800;height:auto;min-height:auto}
+.st>span{display:block;font-weight:400;color:var(--mute);font-size:12px;margin-top:2px}
+.st::before{content:"";position:absolute;left:7px;top:10px;width:7px;height:7px;border-radius:50%;background:var(--c)}
+.chips{display:flex;gap:3px;margin-top:5px;flex-wrap:wrap}.chips em{font-style:normal;font-size:11px;font-weight:800;color:#fff;padding:0 5px;border-radius:3px;line-height:16px}
+.st[aria-pressed=true]{background:var(--ink);color:var(--land);border-style:solid}.st[aria-pressed=true]>span{color:var(--sea)}
+.st[aria-pressed=true]::after{content:"MINE";position:absolute;right:5px;top:5px;font-size:10px;font-weight:900;color:var(--mag);border:1.5px solid var(--mag);padding:0 3px;transform:rotate(-8deg)}
+.old{color:var(--mag)!important;font-weight:700!important}
+.seg2{display:flex}.seg2 button{border:2px solid var(--ink);border-radius:0;font-weight:800}.seg2 button+button{border-left:0}.seg2 button[aria-pressed=true]{background:var(--ink);color:var(--land)}
+.tbl{background:var(--land);border:2px solid var(--ink);max-height:75vh;overflow:auto}
+#logT{border-collapse:collapse;width:100%;min-width:760px}#logT td.pk{min-width:170px}#logT th{position:sticky;top:0;background:var(--ink);color:var(--land);z-index:1;font-size:13px;padding:0}
+#logT th button{background:none;border:0;color:inherit;font-weight:800;font-size:13px;width:100%;text-align:left;padding:8px;min-height:44px}
+#logT td{padding:6px 8px;border-bottom:1px dashed var(--line);font-size:14px;vertical-align:middle}
+#logT td.pk b{display:block}#logT td.pk span{font-size:12px;color:var(--mute)}
+.cn{display:flex;align-items:center;gap:5px;font-weight:900;font-size:16px;font-family:"Overpass Mono",monospace}
+.cn.need{opacity:.4}.cn small{font-family:Overpass,sans-serif;font-size:11px;font-weight:700;color:var(--mute)}
+.crown{display:inline-flex;align-items:center;gap:3px;background:#f2c230;color:#13242e;font-family:Overpass,sans-serif;font-size:11px;font-weight:900;padding:1px 6px;border-radius:10px}
+.crown svg{width:13px;height:11px}
+
+/* phone-friendly locking */
+#logT th:first-child,#logT td.pk{position:sticky;left:0;z-index:2;background:var(--land);box-shadow:2px 0 0 var(--line)}
+#logT th:first-child{z-index:3;background:var(--ink)}
+#logT tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--sea) 18%,var(--land))}
+#logT tbody tr:nth-child(even) td.pk{background:color-mix(in srgb,var(--sea) 18%,var(--land))}
+.rib .an{position:sticky;left:0;z-index:1;background:var(--sea);box-shadow:6px 0 6px -4px rgba(0,0,0,.15)}
+.rib .dh:first-child{position:sticky;left:0;z-index:1;background:var(--sea)}
+#lb th,#mv th{position:sticky;top:0;background:var(--paper);z-index:1}
+#lb td:nth-child(2),#lb th:nth-child(2){position:sticky;left:0;background:var(--land)}
+@media(max-width:700px){
+ #tabs{padding:6px 6px 0;gap:2px}#tabs button{padding:0 11px;font-size:14px}
+ #ticker{font-size:13px}#ticker b.lab{padding:9px 10px}
+ .tbl{max-height:70vh}
+ #logT{min-width:560px}#logT td.pk{min-width:118px;max-width:130px}#logT td.pk b{font-size:13px;line-height:1.2}#logT td.pk span{display:none}
+ #logT td{padding:6px 5px}#logT th button{padding:6px 5px;font-size:12px}.cn{font-size:14px;gap:3px}
+ .crown{font-size:0;padding:2px 4px}.crown svg{width:12px}
+ .rib{grid-template-columns:104px repeat(7,minmax(54px,1fr));min-width:520px}.rib .an{font-size:12px}.seg b{font-size:16px}
+ .legend h1{font-size:28px}.legend p{font-size:14px}
+ .ctl{grid-template-columns:1fr 1fr}
+ .rt{flex-basis:250px}
+ .tools .seg2{width:100%}.tools .seg2 button{flex:1;font-size:14px;padding:0 6px}
+ .jump .rk{font-size:22px}
+ .giant{font-size:96px}
+ .sky small{font-size:10px}.skyn span{font-size:10px}
+}
+
+
+.sm{display:none}
+.tbl{scroll-margin-top:64px}
+#logT td.pk .ht{display:none}
+#logT td:last-child{white-space:nowrap}
+@media(max-width:700px){
+ .lg{display:none}.sm{display:inline}#tabs button{flex:1;padding:0 6px;font-size:15px}
+ #logT td.pk .ht{display:block;color:var(--brown);font-weight:700}
+ #logT th:nth-child(2),#logT td:nth-child(2){display:none}
+ #lede,.legend .key,.legend .cap{display:none}
+ .legend{padding:14px;margin:12px}.legend h1{font-size:24px;margin:0 0 10px}
+ .ctl{gap:6px}.ctl label{font-size:11px}
+}
+
+.cn small.nxt{background:var(--brown);color:#fff;border-radius:3px;padding:0 4px;font-size:10px;font-weight:800}
+
+.band{position:relative;height:clamp(170px,30vw,360px);background:var(--img) center var(--y,30%)/cover no-repeat #bfe3ee;border-bottom:2px solid var(--ink)}
+.band::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(214,236,243,.88) 0%,rgba(214,236,243,.5) 30%,rgba(214,236,243,0) 55%)}
+.band .wrap{position:relative}
+.band .wrap{height:100%;display:flex;flex-direction:column;justify-content:flex-start;padding-top:clamp(18px,3vw,40px)}
+.band h2{color:#13242e;margin:0;max-width:11ch;text-shadow:0 1px 0 rgba(251,251,242,.6)}
+.band p{color:#13242e;margin:.3em 0 0;font-weight:700;max-width:28ch;font-size:15px}
+.band small{position:absolute;right:10px;bottom:6px;font-size:11px;color:rgba(251,251,242,.85)}
+#log,#weather,#stats{padding-top:0!important}
+#log>.wrap,#weather>.wrap,#stats>.wrap{padding-top:28px}
+
+th .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.jump{display:grid;grid-template-columns:1fr auto;gap:2px 10px;margin:10px 0 4px;padding:10px;background:color-mix(in srgb,var(--c) 10%,var(--land));border-left:4px solid var(--c)}
+.jump .z{font-weight:900;font-size:14px;grid-column:1/-1}.jump .rk{font-size:26px;font-weight:900;line-height:1.1;white-space:nowrap}.jump .rk small{display:block;font-size:13px;font-weight:700;color:var(--mute);line-height:1.3;white-space:normal}
+.jump p{margin:0;font-size:13px;line-height:1.35}
+.chips em.nx{box-shadow:inset 0 0 0 2px #fff}
+</style>
+<section id="log" data-tab="crew" hidden><div class="band" style="--y0:0" data-img="img/ridges.webp" data-y="30%"><div class="wrap"><h2>Crew summit log</h2><p>Lars, Stephan, Victor and Dirk across 262 Hong Kong peaks</p></div><small>Illustration made with Canva</small></div><div class="wrap">
+<p style="max-width:72ch;margin:0">Lars, Stephan, Victor and Dirk. Ranks and round scores are the official Peakmaster figures. Each card shows where they would land on the leaderboard if they finished their current round today. Climbs beyond the current round already count toward the next one, so finishing doesn't start you from zero.</p>
+<div class="crew" id="crew"></div>
+<div class="tools"><div class="seg2" role="group" aria-label="Zone"><button data-z="W" aria-pressed="true">HK Wolfgang · 125</button><button data-z="2" aria-pressed="false">Hong Kong II · 137</button></div><input id="q" placeholder="Search peak or district" style="flex:1 1 200px"><select id="qShow"><option value="all">All peaks</option><option value="crown">Crown peaks</option><option value="need">Needed by someone this round</option></select></div>
+<div class="tbl"><table id="logT"></table></div>
+<p class="mute" style="color:var(--ink)">Crew figures read from peakmaster.top <span class="asof"></span>. "Last on top" uses the activities each player has synced to Peakmaster.</p>
+</div></section>
+
+<footer style="background:var(--ink);color:var(--land);padding:24px 0;font-size:14px"><div class="wrap">Data from <a href="https://peakmaster.top/en/zones/1" style="color:var(--sea)">peakmaster.top</a> (HK Wolfgang and Hong Kong II zones), Open-Meteo and the Hong Kong Observatory, read <span class="asof"></span>. Distances between peaks are straight lines. Always check trail conditions and closures before you go. Unofficial companion page.</div></footer>
+
+<script src="collector.js"></script>
+<script>
+const boot=DATA=>{
+const P=DATA.P.map((p,i)=>Object.assign({},p,{id:i}));
+const {A,DAYS,WD,WH,FND,FEED,MV,WLB,LBH,LBS}=DATA;
+const HW=DATA.HIST.W,H2H=DATA.HIST['2'],CL=DATA.CL;
+const NOW=new Date(DATA.fetched);
+const rankOf=(z,R,S,self)=>{let n=1;for(const [k,v] of Object.entries(LBH[z]||{})){const [r,s]=k.split('-').map(Number);if(r>R||(r===R&&s>S))n+=v-(self&&r===self[0]&&s===self[1]?1:0)}return n};
+const CREW=DATA.CREW.filter(m=>m.w&&m.h).map(m=>Object.assign({},m));
+CREW.forEach(m=>{m.z={};
+ for(const z of ['W','2']){const ix=P.map((p,i)=>i).filter(i=>P[i].z===z),c=ix.map(i=>m.cn[i]),R=Math.min(...c),S=c.filter(x=>x>R).length,next=c.filter(x=>x>=R+2).length;
+  m.z[z]={R,S,todo:c.length-S,next,now:rankOf(z,R,S),after:rankOf(z,R+1,next,[R,S]),tot:c.length}}
+ m.done=new Set(P.filter((p,i)=>m.cn[i]>m.z[p.z].R).map(p=>p.n));m.nx=new Set(P.filter((p,i)=>m.cn[i]>=m.z[p.z].R+2).map(p=>p.n))});
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>n.toLocaleString('en-GB');
+const km=(p,q)=>{const R=6371,r=Math.PI/180,x=(q.lo-p.lo)*r*Math.cos((p.la+q.la)*r/2),y=(q.la-p.la)*r;return R*Math.hypot(x,y)};
+const near=p=>{let b=0,bd=1e9;A.forEach((a,i)=>{const d=km(p,{la:a[1],lo:a[2]});if(d<bd){bd=d;b=i}});return b};
+P.forEach(p=>p.w=near(p));
+const byN=Object.fromEntries(P.map(p=>[p.n,p]));
+const dayLbl=i=>new Date(DAYS[i]+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric'});
+const wTxt=c=>c===0?'Clear':c<=2?'Sunny spells':c===3?'Cloudy':c<50?'Fog':c<60?'Drizzle':c<70?'Rain':c<90?'Showers':'Thunder';
+const score=w=>{let s=100-w[4]*1.0-w[3]*2.5-Math.max(0,w[6]-40)*1.2-Math.max(0,w[1]-27)*4-Math.max(0,8-w[2])*2;return Math.max(0,Math.min(100,Math.round(s)))};
+const cls=s=>s>=70?'s3':s>=45?'s2':'s1';
+const lab=s=>s>=70?'Good':s>=45?'Fair':'Poor';
+const col=s=>s>=70?'#9fd8a9':s>=45?'#f2d68a':'#f0a48f';
+const css=n=>getComputedStyle(document.body).getPropertyValue(n).trim();
+const CM=Object.fromEntries(CREW.map(m=>[m.k,m]));
+const mon=d=>new Date(d+'T12:00:00').toLocaleDateString('en-GB',{month:'short',year:'numeric'});
+
+
+// ticker: last week's achievements, shuffled on every load
+const WEEK=DATA.WEEK.slice();
+for(let i=WEEK.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[WEEK[i],WEEK[j]]=[WEEK[j],WEEK[i]]}
+const tk=WEEK.map(([d,a,b,c])=>`<span><b>${esc(d)}</b> · ${esc(a)}<em>${esc(b)}</em>${esc(c)}</span>`).join('');
+$('#tk').innerHTML=tk+tk;
+
+// tabs
+const TABS=['crew','planner','weather','community'];
+const show=t=>{if(!TABS.includes(t))t='crew';document.querySelectorAll('[data-tab]').forEach(s=>s.hidden=s.dataset.tab!==t);document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));window.scrollTo(0,0)};
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(location.hash==='#'+b.dataset.t)show(b.dataset.t);else location.hash=b.dataset.t});
+window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
+
+// headline + key
+let best={s:-1};A.forEach((a,i)=>DAYS.forEach((d,j)=>{if(j>0){const s=score(WD[i][j]);if(s>best.s)best={s,i,j}}}));
+const goodTom=A.filter((a,i)=>score(WD[i][1])>=70).length;
+$('#headline').textContent=`${dayLbl(best.j)} is the week's best day to bag peaks`;
+$('#lede').textContent=`${DATA.outlook||''} Pick a player and the map links up the peaks they still need this round.`.trim();
+const totalAsc=P.reduce((s,p)=>s+p.a,0);
+$('#kpis').innerHTML=[[String(P.length),'peaks in the two HK zones'],[fmt(DATA.nbAthletes),'Hong Kong players'],[fmt(totalAsc),'ascents logged'],[goodTom+'/7','areas good for hiking tomorrow']].map(([v,l])=>`<b class="num">${v}</b><span>${l}</span>`).join('');
+
+// weather ribbons
+let sel={a:0,d:1};
+const drawW=()=>{
+ let h='<div class="dh"></div>'+DAYS.map((d,j)=>`<div class="dh">${dayLbl(j)}${j===0?' · now':''}</div>`).join('');
+ A.forEach((a,i)=>{h+=`<div class="an">${esc(a[0])}<span>${a[3]} m</span></div>`;
+  WD[i].forEach((w,j)=>{const s=score(w);h+=`<button class="seg ${cls(s)}${j===0?' first':''}${j===6?' last':''}${sel.a===i&&sel.d===j?' sel':''}" data-a="${i}" data-d="${j}" aria-label="${esc(a[0])} ${dayLbl(j)}: ${lab(s)}"><b>${Math.round(w[1])}°</b>${w[4]}% rain</button>`})});
+ $('#rib').innerHTML=h;
+ const w=WD[sel.a][sel.d],hh=WH[sel.a][sel.d];
+ $('#hTitle').textContent=`${A[sel.a][0]}, ${dayLbl(sel.d)}: ${lab(score(w))} for hiking, ${wTxt(w[0]).toLowerCase()}`;
+ $('#hourly').innerHTML=['08:00','11:00','14:00','17:00'].map((t,k)=>`<span><b>${t}</b> ${hh[k][0]}° · ${hh[k][1]}%</span>`).join('')+`<span><b>Wind</b> ${w[5]} km/h, gusts ${w[6]}</span><span><b>UV</b> ${w[7]}</span>`;
+ $('#hMeta').textContent=`${w[3]} mm of rain expected, low of ${Math.round(w[2])}°. Sunset is about 17:40, so start by 11:00 for a long ridge day.`;
+};
+$('#rib').addEventListener('click',e=>{const b=e.target.closest('.seg');if(!b)return;sel={a:+b.dataset.a,d:+b.dataset.d};drawW();$('#fArea').value=sel.a;$('#fDay').value=sel.d;plan();location.hash='planner'});
+$('#flw').textContent=DATA.flw;
+$('#warn').textContent=DATA.warn;
+$('#fnd').innerHTML='<div class="mute" style="font-weight:700;margin-bottom:2px">9-day outlook</div>'+FND.map(f=>`<div class="fd"><b>${f[0]}</b><span>${f[1]}</span><span class="num">${f[3]}–${f[2]}°</span></div>`).join('');
+
+// route builder
+const chain=(C,start,N,hop)=>{const r=[start];while(r.length<N){const l=r[r.length-1];let b=null,bd=hop;C.forEach(q=>{if(r.includes(q))return;const d=km(l,q);if(d<=bd){bd=d;b=q}});if(!b)break;r.push(b)}return r};
+const stats=r=>{let d=0,up=r[0].e;for(let i=1;i<r.length;i++){d+=km(r[i-1],r[i]);up+=Math.max(0,r[i].e-r[i-1].e)+Math.round(Math.min(r[i].e,r[i-1].e)*0.25)}return {d,up}};
+const yrs=p=>{const c=CL[p.sid];return c?(NOW-new Date(c[0]))/3.15e10:6};
+const diverse=(all,n)=>{const out=[];for(const o of all){if(out.length>=n)break;if(out.some(q=>o.r.filter(p=>q.r.includes(p)).length*2>=o.r.length))continue;out.push(o)}return out};
+const isDone=(who,p)=>CM[who].done.has(p.n);
+
+$('#fArea').innerHTML='<option value="-1">All of Hong Kong</option>'+A.map((a,i)=>`<option value="${i}">${esc(a[0])}</option>`).join('');
+$('#fDay').innerHTML=DAYS.map((d,j)=>`<option value="${j}">${dayLbl(j)}</option>`).join('');
+$('#fArea').value='-1';$('#fDay').value=sel.d;
+let routes=[],active=null,BB=null;
+const plan=()=>{
+ const who=$('#fWho').value,ar=+$('#fArea').value,dy=+$('#fDay').value,zn=$('#fZone').value,N=+$('#fN').value,hop=+$('#fHop').value,nw=$('#fNew').checked,gem=$('#fGem').checked,crew=$('#fCrew').checked;
+ const C=P.filter(p=>(zn==='all'||p.z===zn)&&(!nw||!isDone(who,p))&&(ar<0||p.w===ar));
+ const wLeft=P.filter(p=>p.z==='W'&&!isDone(who,p));
+ const seen=new Set();let all=[];
+ C.forEach(s=>{const r=chain(C,s,N,hop);if(r.length<2&&!(wLeft.length===1&&r[0]===wLeft[0]))return;const key=r.map(p=>p.id).sort().join();if(seen.has(key))return;seen.add(key);
+  const {d,up}=stats(r);const rare=r.reduce((s,p)=>s+Math.max(0,4.5-Math.log10(p.a)),0),old=r.reduce((s,p)=>s+Math.min(5,yrs(p)),0);
+  const fin=wLeft.length&&wLeft.length<=N&&wLeft.every(p=>r.includes(p));
+  all.push({r,d,up,sc:r.length*10-d*2+(gem?rare*6:0)+(crew?old*4:0)+(fin?200:0),w:r[0].w,fin})});
+ all.sort((a,b)=>b.sc-a.sc);routes=diverse(all,12);BB=ar<0?null:C;active=routes[0]||null;
+ const nm=CM[who].n.split(' ')[0];
+ $('#routes').innerHTML=routes.length?routes.map((o,i)=>{const w=WD[o.w][dy],s=score(w);return `<button class="rt${i===0?' on':''}" data-i="${i}"><div class="t">${o.fin?'Finishes the round: ':''}${o.r.length} new peak${o.r.length>1?'s':''} from ${esc(o.r[0].n)}</div><div class="m">${o.d.toFixed(1)} km apart · ~${(o.d*1.5+1.5).toFixed(0)} km trail · ~${fmt(Math.round(o.up/10)*10)} m up</div><div class="pk">${o.r.map(p=>esc(p.n)+(p.z==='2'?' <span class="mute">II</span>':'')).join(' → ')}</div><div style="margin-top:6px"><span class="badge" style="background:${col(s)}">${lab(s)} · ${Math.round(w[1])}° · ${w[4]}% rain</span></div></button>`}).join(''):`<div class="rt" style="flex-basis:320px">No peaks left for ${esc(nm)} here with these settings. Try a bigger gap or another area.</div>`;
+ drawMap();drawFocus();
+};
+['#fWho','#fArea','#fDay','#fZone','#fN','#fHop','#fNew','#fGem','#fCrew'].forEach(id=>$(id).addEventListener('change',()=>{if(id==='#fArea'||id==='#fDay'){const a=+$('#fArea').value;if(a>=0){sel={a,d:+$('#fDay').value};drawW()}}plan()}));
+const setActive=o=>{active=o;document.querySelectorAll('.rt,.mini').forEach(x=>x.classList.toggle('on',x._o===o));drawMap()};
+const pick=i=>{if(!routes.length)return;const k=(Math.max(0,routes.indexOf(active))+i+routes.length)%routes.length;setActive(routes[k]);const el=document.querySelectorAll('.rt')[k];el&&el.scrollIntoView({behavior:'smooth',block:'nearest',inline:'nearest'})};
+$('#routes').addEventListener('click',e=>{const b=e.target.closest('.rt[data-i]');if(b)setActive(routes[+b.dataset.i])});
+new MutationObserver(()=>document.querySelectorAll('.rt[data-i]').forEach(b=>b._o=routes[+b.dataset.i])).observe($('#routes'),{childList:true});
+$('#prev').addEventListener('click',()=>pick(-1));$('#next').addEventListener('click',()=>pick(1));
+
+// leaderboard focus for the selected player
+const drawFocus=()=>{
+ const who=$('#fWho').value;
+ const m=CM[who],fn=m.n.split(' ')[0],zw=m.z.W,z2=m.z['2'],wl=P.filter(p=>p.z==='W'&&!m.done.has(p.n)),hl=P.filter(p=>p.z==='2'&&!m.done.has(p.n));
+ $('#fTitle').textContent=wl.length<=5?`${fn} is ${wl.length} peak${wl.length>1?'s':''} from finishing round ${zw.R+1} in HK Wolfgang`:`${fn}'s fastest way up the HK Wolfgang leaderboard`;
+ $('#fLede').textContent=`${m.n} is ranked ${zw.now} in HK Wolfgang with ${zw.S}/125 peaks this round and ${zw.R} round${zw.R>1?'s':''} completed. In Hong Kong II he is ranked ${z2.now} with ${z2.S}/137 this round.`;
+ const fin=routes.find(o=>o.fin);
+ let s1=`<div class="step"><h3><span class="no">1</span>Finish round ${zw.R+1}: #${zw.now} → #${zw.after}</h3>`;
+ s1+=`<p style="margin:0">${wl.length<=8?`Only ${wl.length===1?'one peak is':wl.length+' peaks are'} left: <b>${wl.map(p=>esc(p.n)).join(', ')}</b>.`:`${wl.length} peaks left this round.`} He already has <b>${zw.next} peaks banked for round ${zw.R+2}</b>, so finishing takes him straight from #${zw.now} to <b>#${zw.after}</b>.</p>`;
+ if(fin&&wl.length<=8)s1+=`<button class="mini" id="mFin"><b>On the same trip</b>: ${fin.r.map(p=>esc(p.n)+(p.z==='2'?' (II)':'')).join(' → ')}<br><span class="mute">${fin.r.length} peaks that count this round · ${fin.d.toFixed(1)} km apart</span></button>`;
+ if(wl.some(p=>p.n==='Tung Tau Teng'))s1+=`<p class="mute" style="margin:8px 0 0">Tung Tau Teng is on Po Toi island. Ferries leave from Aberdeen and Stanley on limited days, so check the timetable before you go. Ngau Wu Teng and Tung Tsui Teng on the same island count for Hong Kong II.</p>`;
+ s1+='</div>';
+ // step 2: hike-by-hike plan for the next round (or the rest of this one), with score and rank after each hike
+ const dy=+$('#fDay').value;
+ const ahead=wl.length<=8,R2=ahead?zw.R+1:zw.R,base=ahead?zw.next:zw.S;
+ let pool=ahead?P.filter(p=>p.z==='W'&&!m.nx.has(p.n)&&!wl.includes(p)):wl.slice();
+ const hikes=[];let cum=base;
+ for(let h=0;h<5&&pool.length;h++){let bestH=null;pool.forEach(s=>{const r=chain(pool,s,8,2),st=stats(r),sc=r.length*10-st.d*2;if(!bestH||sc>bestH.sc)bestH={r,...st,sc,w:r[0].w}});
+  if(!bestH||bestH.r.length<3)break;cum+=bestH.r.length;bestH.cum=cum;bestH.rank=rankOf('W',R2,cum,[zw.R,zw.S]);hikes.push(bestH);pool=pool.filter(p=>!bestH.r.includes(p))}
+ const left=(ahead?125-zw.next-0:wl.length);
+ const hikeBtn=(o,i)=>{const s=score(WD[o.w][dy]);return `<button class="mini" data-k="${(o._id=Math.random().toString(36).slice(2))}"><b>Hike ${i+1}: ${o.r.length} peaks</b> · ${o.d.toFixed(1)} km apart <span class="badge" style="background:${col(s)}">${lab(s)}</span><br>${o.r.map(p=>esc(p.n)).join(' → ')}<br><span class="mute">Round ${R2+1} score ${o.cum}/125 · about <b style="color:var(--mag)">#${o.rank}</b></span></button>`};
+ let s2=`<div class="step"><h3><span class="no">2</span>${ahead?`Round ${zw.R+2}: the peaks to bag next`:'The peaks to bag next'}</h3><p class="mute" style="margin:0">${ahead?`He starts round ${zw.R+2} with ${zw.next} peaks banked, so ${125-zw.next} peaks still count. `:''}The densest groups of those peaks, with up to 2 km between peaks, in order. After each hike you can see his round score and where that puts him.</p>${hikes.map(hikeBtn).join('')}</div>`;
+ // step 3: Hong Kong II
+ const hb=[];const hs=new Set();hl.forEach(s=>{const r=chain(hl,s,8,1.5);if(r.length<4)return;const k=r.map(p=>p.id).sort().join();if(hs.has(k))return;hs.add(k);const st=stats(r);hb.push({r,...st,sc:r.length*10-st.d*2,w:r[0].w})});
+ hb.sort((a,b)=>b.sc-a.sc);const H=diverse(hb,3);let c2=z2.S;H.forEach(o=>{c2+=o.r.length;o.cum=c2;o.rank=rankOf('2',z2.R,c2,[z2.R,z2.S])});
+ const hBtn=o=>{const s=score(WD[o.w][dy]);return `<button class="mini" data-k="${(o._id=Math.random().toString(36).slice(2))}"><b>${o.r.length} peaks</b> around ${esc(A[o.w][0])} · ${o.d.toFixed(1)} km apart <span class="badge" style="background:${col(s)}">${lab(s)}</span><br>${o.r.map(p=>esc(p.n)).join(' → ')}<br><span class="mute">Hong Kong II score ${o.cum}/137 · about <b style="color:var(--mag)">#${o.rank}</b></span></button>`};
+ let s3=`<div class="step"><h3><span class="no">3</span>Hong Kong II: ${hl.length} peaks to go</h3><p class="mute" style="margin:0">He is ranked ${z2.now} with ${z2.S}/137. These are the biggest groups of the peaks he still needs, with up to 1.5 km between peaks.</p>${H.map(hBtn).join('')}</div>`;
+ const B=hikes;
+ $('#fGrid').innerHTML=s1+s2+s3;
+ const objs=[...B,...H];document.querySelectorAll('#fGrid .mini[data-k]').forEach(b=>{b._o=objs.find(o=>o._id===b.dataset.k);b.addEventListener('click',()=>{setActive(b._o);$('#hero').scrollIntoView({behavior:'smooth'})})});
+ const mf=$('#mFin');if(mf){mf._o=fin;mf.addEventListener('click',()=>{setActive(fin);$('#hero').scrollIntoView({behavior:'smooth'})})}
+};
+
+const svg=$('#map');
+const drawMap=()=>{
+ const W2=svg.clientWidth,H=svg.clientHeight;if(!W2)return;const wide=W2>860;
+ let x0=113.83,x1=114.41,y0=22.15,y1=22.56;
+ const o=active;
+ if(o){const los=o.r.map(p=>p.lo),las=o.r.map(p=>p.la);let a0=Math.min(...los),a1=Math.max(...los),b0=Math.min(...las),b1=Math.max(...las);const cxl=(a0+a1)/2,cyl=(b0+b1)/2,hw=Math.max(W2<600?0.016:0.035,(a1-a0)/2+0.012),hh=Math.max(W2<600?0.016:0.026,(b1-b0)/2+0.01);x0=cxl-hw;x1=cxl+hw;y0=cyl-hh;y1=cyl+hh}
+ else if(BB&&BB.length){x0=Math.min(...BB.map(p=>p.lo))-0.025;x1=Math.max(...BB.map(p=>p.lo))+0.025;y0=Math.min(...BB.map(p=>p.la))-0.02;y1=Math.max(...BB.map(p=>p.la))+0.02}
+ const L=wide?Math.min(380,W2*.4)+40:10,T=wide?20:10,Bm=wide?155:10,Rm=wide?20:10;
+ const cx=Math.cos(22.35*Math.PI/180),k=Math.min((W2-L-Rm)/((x1-x0)*cx),(H-T-Bm)/(y1-y0));
+ const ox=L+((W2-L-Rm)-(x1-x0)*cx*k)/2,oy=T+((H-T-Bm)-(y1-y0)*k)/2;
+ const X=lo=>ox+(lo-x0)*cx*k,Y=la=>oy+(y1-la)*k;
+ const ink=css('--ink'),brown=css('--brown'),mag=css('--mag'),sea=css('--sea'),land=css('--land');
+ const pxkm=k/111,who=$('#fWho').value;
+ const vis=P.filter(p=>X(p.lo)>-60&&X(p.lo)<W2+60&&Y(p.la)>-60&&Y(p.la)<H+60);
+ let g=`<rect width="${W2}" height="${H}" fill="${sea}" opacity=".35"/>`;
+ for(let lo=113.8;lo<=114.45;lo+=0.05){const x=X(lo);if(x>0&&x<W2)g+=`<line x1="${x}" x2="${x}" y1="0" y2="${H}" stroke="${ink}" opacity=".06"/>`}
+ for(let la=22.1;la<=22.6;la+=0.05){const y=Y(la);if(y>0&&y<H)g+=`<line y1="${y}" y2="${y}" x1="0" x2="${W2}" stroke="${ink}" opacity=".06"/>`}
+ g+=vis.map(p=>`<circle cx="${X(p.lo)}" cy="${Y(p.la)}" r="${(0.35+p.e/700)*pxkm}" fill="${brown}" opacity=".07"/>`).join('');
+ g+=vis.map(p=>{const n=Math.max(1,Math.round(p.e/100)),step=(0.35+p.e/700)*pxkm/n;let c='';for(let i=1;i<=n;i++)c+=`<circle cx="${X(p.lo)}" cy="${Y(p.la)}" r="${(step*i).toFixed(1)}" fill="none" stroke="${brown}" stroke-width="${i%5===0?1.2:.6}" opacity=".35"/>`;return c}).join('');
+ g+=A.filter(a=>a[2]>x0&&a[2]<x1&&a[1]>y0&&a[1]<y1).map(a=>`<text x="${X(a[2])}" y="${Y(a[1])+pxkm*2.2}" font-size="13" font-weight="800" font-style="italic" fill="${brown}" text-anchor="middle" opacity=".8">${esc(a[0])}</text>`).join('');
+ const zs=Math.max(1,Math.min(1.8,pxkm/40));
+ g+=vis.map(p=>{const s=(2.5+p.e/250)*zs,x=X(p.lo),y=Y(p.la);return isDone(who,p)?`<circle cx="${x}" cy="${y}" r="${s*.8}" fill="none" stroke="${ink}" stroke-width="1.3" opacity=".45"><title>${esc(p.n)}: done this round</title></circle>`:`<path d="M${x} ${y-s}L${x+s} ${y+s*.8}L${x-s} ${y+s*.8}Z" fill="${ink}" opacity="${(0.35+Math.log10(p.a)/8).toFixed(2)}"><title>${esc(p.n)} · ${p.e} m · ${fmt(p.a)} ascents</title></path>`}).join('');
+ if(pxkm>40)g+=vis.filter(p=>!(o&&o.r.includes(p))).map(p=>`<text x="${X(p.lo)+7}" y="${Y(p.la)+4}" font-size="11" fill="${ink}" opacity=".7">${esc(p.n)}</text>`).join('');
+ if(o){g+=`<polyline points="${o.r.map(p=>X(p.lo)+','+Y(p.la)).join(' ')}" fill="none" stroke="${mag}" stroke-width="4" stroke-dasharray="10 5" stroke-linejoin="round" stroke-linecap="round"/>`;
+  g+=o.r.map((p,i)=>`<circle cx="${X(p.lo)}" cy="${Y(p.la)}" r="12" fill="${mag}" stroke="#fff" stroke-width="2"/><text x="${X(p.lo)}" y="${Y(p.la)+4.5}" font-size="13" font-weight="900" fill="#fff" text-anchor="middle">${i+1}</text>`).join('');
+  const mx=o.r.reduce((s,p)=>s+X(p.lo),0)/o.r.length,my=o.r.reduce((s,p)=>s+Y(p.la),0)/o.r.length;
+  const boxes=[];g+=o.r.map((p,ix)=>{const x=X(p.lo),y=Y(p.la),lw=(p.n.length+13)*7.2;let rt=x<mx;if(rt&&x-17-lw<4)rt=false;if(!rt&&x+17+lw>W2-4)rt=true;
+   const lx=rt?x-17-lw:x+17;let ly=y<my?y-12:y+22;for(let k=0;k<8&&boxes.some(b=>lx<b[0]+b[2]&&lx+lw>b[0]&&Math.abs(ly-b[1])<16);k++)ly+=(y<my?-16:16);boxes.push([lx,ly,lw]);
+   return `<text x="${rt?x-17:x+17}" y="${ly}" font-size="13" font-weight="800" fill="${ink}" stroke="${land}" stroke-width="4" paint-order="stroke" text-anchor="${rt?'end':'start'}">${ix+1}. ${esc(p.n)} ${p.e} m${p.z==='2'?' · II':''}</text>`}).join('')}
+ const sb=pxkm*(pxkm>60?1:5),sl=pxkm>60?'1 km':'5 km';
+ g+=`<g transform="translate(${W2-sb-24},${wide?H-Bm-14:H-20})"><rect width="${sb}" height="6" fill="${ink}"/><rect width="${sb/2}" height="6" fill="${land}" stroke="${ink}"/><text x="${sb}" y="-5" font-size="12" font-weight="700" fill="${ink}" text-anchor="end">${sl}</text><text y="-5" font-size="12" font-weight="800" fill="${ink}">N ↑</text></g>`;
+ svg.setAttribute('viewBox',`0 0 ${W2} ${H}`);svg.innerHTML=g;
+};
+const ro=new ResizeObserver(drawMap);ro.observe(svg);
+
+// community
+const nW=P.filter(p=>p.z==='W').length,n2=P.length-nW;
+const HD={W:[HW,nW,`${fmt(LBS.W.n)} players. Pink: within 5 peaks of finishing.`],2:[H2H,n2,`${fmt(LBS['2'].n)} players.${LBS['2'].under20?` ${fmt(LBS['2'].under20)} of them have under 20 of the ${n2} peaks, so this zone is wide open.`:''}`]};
+const drawH=z=>{const [h,max,n]=HD[z],ks=Object.keys(h).map(Number),m=Math.max(...Object.values(h));
+ $('#hist').innerHTML=ks.map(k=>`<div class="${k>=max-10?'k':''}" style="height:${h[k]/m*100}%" title="${k} to ${k+9} peaks: ${h[k]} players"></div>`).join('');
+ $('#hx').innerHTML=ks.map(k=>`<span>${k}</span>`).join('');$('#hn').textContent='Peaks bagged in the current round. '+n;
+ document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.h===z))};
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)drawH(b.dataset.h)});drawH('W');
+const sky=(el,nel,arr,val,max,lbl)=>{$(el).innerHTML=arr.map(p=>`<div><small class="num">${lbl(p)}</small><i style="height:${Math.max(8,val(p)/max*170)}px"></i></div>`).join('');$(nel).innerHTML=arr.map(p=>`<span>${esc(p.n)}<br><span class="mute">${p.e} m</span></span>`).join('')};
+const gems=[...P].filter(p=>p.e>=300).sort((a,b)=>a.a-b.a).slice(0,12);sky('#skyG','#skyGn',gems,p=>p.e,957,p=>fmt(p.a));
+const busy=[...P].sort((a,b)=>b.a-a.a).slice(0,12);sky('#skyB','#skyBn',busy,p=>p.a,busy[0].a,p=>(p.a/1000).toFixed(1)+'k');
+const dc={};P.forEach(p=>{dc[p.d]=(dc[p.d]||0)+1});const dl=Object.entries(dc).sort((a,b)=>b[1]-a[1]);
+$('#dist').innerHTML=dl.slice(0,8).map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><i style="width:${v/dl[0][1]*100}%"></i><b class="num">${v}</b></div>`).join('');
+const crewNames=new Set(CREW.map(m=>m.n));
+$('#lb').innerHTML='<tr><th>#</th><th>Player</th><th>Rounds</th><th>This round</th></tr>'+WLB.map((r,i)=>`<tr${crewNames.has(r[0])?' style="background:color-mix(in srgb,var(--mag) 14%,transparent);font-weight:800"':''}><td>${i+1}</td><td>${esc(r[0])}</td><td class="num">${r[2]}</td><td class="num">${r[1]}/125</td></tr>`).join('');
+$('#mv').innerHTML='<tr><th>Player</th><th>New</th><th>Now</th><th>Up</th></tr>'+MV.map(r=>`<tr><td>${esc(r[0])}</td><td class="num">+${r[2]}</td><td class="num">${r[1]}</td><td class="num">${r[3]}</td></tr>`).join('');
+const pc={};FEED.filter(f=>f.length>1).forEach(f=>{const k=f.join(' → ');pc[k]=(pc[k]||0)+1});
+$('#combos').innerHTML=Object.entries(pc).sort((a,b)=>b[1]-a[1]||b[0].length-a[0].length).slice(0,9).map(([k,v])=>`<div style="padding:6px 0;border-bottom:1px dashed var(--line)">${esc(k)}${v>1?` <span class="mute">· ${v} times</span>`:''}</div>`).join('');
+const sc=$('#scat');
+const drawS=()=>{const w=sc.clientWidth,h=sc.clientHeight;if(!w)return;const l=40,b=26,mute=css('--mute'),brown=css('--brown'),mag=css('--mag');
+ const X=e=>l+(e/1000)*(w-l-8),Y=a=>h-b-(Math.log10(a)-2.3)/(5-2.3)*(h-b-8);
+ let g=[300,1000,3000,10000,30000].map(a=>`<line x1="${l}" x2="${w-8}" y1="${Y(a)}" y2="${Y(a)}" stroke="${mute}" opacity=".25"/><text x="${l-5}" y="${Y(a)+4}" font-size="11" fill="${mute}" text-anchor="end">${a>=1000?a/1000+'k':a}</text>`).join('');
+ g+=[0,250,500,750,1000].map(e=>`<text x="${X(e)}" y="${h-8}" font-size="11" fill="${mute}" text-anchor="middle">${e} m</text>`).join('');
+ g+=P.map(p=>`<circle cx="${X(p.e)}" cy="${Y(p.a)}" r="3.5" fill="${p.e>=450&&p.a<1500?mag:brown}" opacity=".7"><title>${esc(p.n)} · ${p.e} m · ${fmt(p.a)}</title></circle>`).join('');
+ sc.setAttribute('viewBox',`0 0 ${w} ${h}`);sc.innerHTML=g};
+const ro2=new ResizeObserver(drawS);ro2.observe(sc);
+
+// crew summit log
+$('#crew').innerHTML=CREW.map(m=>{const bar=(t,v,tot,x)=>`<div class="zl"><span>${t}</span><i><b style="width:${v/tot*100}%"></b></i><span class="num">${v}/${tot}${x}</span></div>`;
+ const jump=(name,z)=>{const q=m.z[z];return `<div class="jump"><span class="z">${name}</span><span class="rk">#${q.now} → #${q.after}<small>if he finishes round ${q.R+1}</small></span><p style="align-self:center;text-align:right"><b>${q.todo}</b> to go<br><b>${q.next}</b> already in round ${q.R+2}</p></div>`};
+ return `<div class="cc" style="--c:${m.c}"><h3><span class="av">${m.k}</span>${esc(m.n)}</h3>${jump('HK Wolfgang','W')}${bar('This round',m.z.W.S,125,` · ${m.z.W.R} done`)}${jump('Hong Kong II','2')}${bar('This round',m.z['2'].S,137,` · ${m.z['2'].R} done`)}<div class="mute" style="font-size:12px;margin-top:4px">HK I and II combined: ${m.cb[0]}/262, #${m.cb[1]}</div><div class="fav"><b>${fmt(m.hk)}</b> ascents in the two HK zones. Favourite: ${esc(m.fav)}<br><span class="mute">Last out: ${m.recent.map(r=>esc(r[0])+', '+esc(r[1])).join(' · ')}</span></div></div>`}).join('');
+const CROWN='<svg viewBox="0 0 13 11" aria-hidden="true"><path d="M1 10h11L13 2 9.5 5 6.5 0 3.5 5 0 2z" fill="currentColor"/></svg>';
+let logZ='W',logSort='e',logDir=-1;
+const drawLog=()=>{const q=$('#q').value.toLowerCase(),sh=$('#qShow').value;
+ let rows=P.filter(p=>p.z===logZ&&(!q||p.n.toLowerCase().includes(q)||p.d.toLowerCase().includes(q)));
+ if(sh==='crown')rows=rows.filter(p=>CREW.some(m=>m.rk[p.id]===1));
+ if(sh==='need')rows=rows.filter(p=>CREW.some(m=>!m.done.has(p.n)));
+ const key={n:p=>p.n,e:p=>p.e,o:p=>-yrs(p),t:p=>CREW.reduce((s,m)=>s+m.cn[p.id],0)};
+ CREW.forEach(m=>key[m.k]=p=>m.cn[p.id]);
+ rows.sort((a,b)=>{const x=key[logSort](a),y=key[logSort](b);return (x>y?1:x<y?-1:0)*logDir});
+ const th=(k,t,extra='')=>`<th><button data-s="${k}">${extra}${t}${logSort===k?(logDir>0?' ▲':' ▼'):''}</button></th>`;
+ const cell=(m,p)=>{const c=m.cn[p.id],r=m.rk[p.id],need=!m.done.has(p.n);return `<td><span class="cn${need?' need':''}" title="${esc(m.n)}: ${c} ascents, #${r} on this peak${need?', still needed this round':m.nx.has(p.n)?', already counts toward next round':''}">${c}${m.nx.has(p.n)?'<small class="nxt">next</small>':''}${r===1?`<span class="crown">${CROWN}Crown</span>`:r<=10?`<small>#${r}</small>`:''}</span></td>`};
+ $('#logT').innerHTML=`<thead><tr>${th('n','Peak')}${th('e','Height')}${CREW.map(m=>th(m.k,m.n.split(' ')[0],`<span class="dot" style="background:${m.c}"></span>`)).join('')}${th('t','Total')}${th('o','Crew last')}</tr></thead><tbody>`+
+  rows.map(p=>{const c=CL[p.sid],y=yrs(p),tot=CREW.reduce((s,m)=>s+m.cn[p.id],0);return `<tr><td class="pk"><b>${esc(p.n)}</b><span class="ht">${p.e} m</span><span>${esc(p.d)} · ${fmt(p.a)} ascents in total</span></td><td class="num">${p.e} m</td>${CREW.map(m=>cell(m,p)).join('')}<td class="num">${tot}</td><td class="${y>=3?'old':''}" style="font-size:13px">${c?mon(c[0])+' · '+c[1]:'not logged'}</td></tr>`}).join('')+'</tbody>';
+ if(!rows.length)$('#logT').insertAdjacentHTML('beforeend','<tr><td style="padding:16px">No peaks match.</td></tr>');
+};
+$('#logT').addEventListener('click',e=>{const b=e.target.closest('th button');if(!b)return;const k=b.dataset.s;logDir=logSort===k?-logDir:(k==='n'?1:-1);logSort=k;drawLog()});
+document.querySelector('.seg2').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;logZ=b.dataset.z;document.querySelectorAll('.seg2 button').forEach(x=>x.setAttribute('aria-pressed',x===b));drawLog()});
+$('#qShow').addEventListener('change',drawLog);
+$('#q').addEventListener('input',drawLog);
+const lg=document.createElement('div');lg.className='mute';lg.style.cssText='margin:-12px 0 16px;color:var(--ink)';lg.innerHTML='The numbers are how many times each person has climbed the peak. A gold crown means they have climbed it more than anyone else; #2 to #10 is their place on that peak\'s own leaderboard. A faded number means they still need the peak this round. "next" means they have climbed it enough times that it already counts toward their next round too. Tap a column to sort.';$('#crew').after(lg);
+
+$('#gN').textContent=fmt(LBS.W.ge1);$('#gH').textContent=`of ${fmt(LBS.W.n)} HK Wolfgang players have finished at least one full round`;
+$('#gP').textContent=`${fmt(LBS.W.ge2)} have finished two or more and ${fmt(LBS.W.ge3)} three or more. ${LBS.W.rec[0]} holds the record with ${LBS.W.rec[1]} rounds. A peak counts when you pass within 100 m of the summit, and ${LBS.W.near} players are 5 or fewer peaks from the end of their current round.`;
+if(busy[0]&&busy[0].n==='Lung Fu Shan')$('#busyNote').textContent+=' Lung Fu Shan sits on the Peak trails above Central, which explains its lead.';
+const stamp=NOW.toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Hong_Kong'});
+document.querySelectorAll('.asof').forEach(s=>s.textContent='on '+stamp);$('#asofT').textContent='Updated '+stamp;
+$('#wxStamp').textContent=`Weather snapshot taken ${stamp} HKT.`;
+$('#capDate').textContent='Hong Kong Peakmaster · '+NOW.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Hong_Kong'});
+show(location.hash.slice(1));drawW();plan();drawLog();
+};
+
+
+// Banner pictures: the viewer lets the page fetch its own files but not show them directly, so show them from memory.
+document.querySelectorAll('.band[data-img]').forEach(b=>{if(b.dataset.y)b.style.setProperty('--y',b.dataset.y);
+ fetch(b.dataset.img).then(r=>r.ok?r.blob():null).then(bl=>{if(bl)b.style.setProperty('--img',`url(${URL.createObjectURL(bl)})`)}).catch(()=>{})});
+// ---- data loading and refresh
+const store={get(){try{return JSON.parse(localStorage.getItem('pm-data')||'null')}catch(e){return null}},set(d){try{localStorage.setItem('pm-data',JSON.stringify(d))}catch(e){}}};
+let sayT=null,saySticky=false;
+const say=(t,sticky)=>{const s=document.getElementById('rstat');s.hidden=!t;s.textContent=t||'';clearTimeout(sayT);saySticky=!!(t&&sticky);if(t&&!sticky)sayT=setTimeout(()=>say(''),2000)};
+document.addEventListener('pointerdown',()=>{if(!saySticky)say('')},true);
+(async()=>{
+ let d=null;try{d=await fetch('data.json',{cache:'no-store'}).then(r=>r.ok?r.json():null)}catch(e){}
+ const l=store.get();if(l&&l.v===1&&(!d||l.fetched>d.fetched))d=l;
+ if(!d){document.getElementById('headline').textContent='The data could not be loaded. Try again in a moment.';return}
+ window.__pmFetched=d.fetched;boot(d);setupRefresh();
+})();
+async function setupRefresh(){
+ const btn=document.getElementById('refresh');
+ const desktop=window.claude&&window.claude.use?await window.claude.use('desktop').catch(()=>null):null;
+ if(desktop&&desktop.childProcess){
+  drawIcon(desktop);btn.hidden=false;btn.textContent='Refresh';
+  btn.onclick=async()=>{btn.disabled=true;
+   try{const plat=await desktop.os.platform(),curl=plat==='win32'?'curl.exe':'curl';
+    const get=u=>new Promise((res,rej)=>{const p=desktop.childProcess.spawn(curl,['-s','-L','--max-time','45',u]);let out='';p.stdout.on('data',c=>out+=c);p.on('error',e=>rej(e));
+     p.on('close',code=>{if(code!==0)return rej(new Error('Could not reach '+new URL(u).host));try{res(JSON.parse(out))}catch(e){rej(new Error('Unexpected reply from '+new URL(u).host))}})});
+    const d=await pmCollect(get,m=>say(m,true));say('Saving…',true);store.set(d);location.reload()}
+   catch(e){say((e&&e.message&&e.message.startsWith('EPERM'))?'Refresh needs permission to run commands. Allow it in the app\'s Permissions and try again.':'Refresh failed: '+((e&&e.message)||e));btn.disabled=false}};
+ }else if(desktop&&desktop.install){
+  const st=await desktop.install.state().catch(()=>'unavailable');
+  if(await remoteRefresh(btn))return;
+  if(st==='available'||(st==='installed'&&desktop.install.open)){btn.hidden=false;btn.textContent=st==='available'?'Install to refresh':'Open app to refresh';
+   btn.onclick=()=>desktop.install[st==='available'?'request':'open']().catch(()=>{})}
+ }else await remoteRefresh(btn);
+}
+// Refresh without installing: start the daily refresh task now through the Claude Code Remote connector.
+const REFRESH_TASK='trig_01VhC3w546pWYk7JZMqDE7ju';
+async function remoteRefresh(btn){
+ const mcp=window.claude&&window.claude.use?await window.claude.use('mcp').catch(()=>null):null;
+ if(!mcp)return false;
+ btn.hidden=false;btn.textContent='Refresh';
+ btn.onclick=async()=>{btn.disabled=true;say('Starting a refresh…',true);
+  try{const args={trigger_id:REFRESH_TASK};
+   if(mcp.callTool)await mcp.callTool('Claude Code Remote','fire_trigger',args);else await (await mcp.server('Claude Code Remote')).fire_trigger(args);
+   say('Refresh started. New numbers arrive in about 2 to 4 minutes; this page reloads by itself.');
+   const was=window.__pmFetched||'';let n=0;
+   const poll=setInterval(async()=>{n++;try{const d=await fetch('data.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json());if(d&&d.fetched>was){clearInterval(poll);try{localStorage.removeItem('pm-data')}catch(e){}location.reload();return}}catch(e){}
+    if(n>=30){clearInterval(poll);say('Still waiting for new numbers. They will appear the next time you open the page.');btn.disabled=false}},20000);
+  }catch(e){const c=e&&(e.code||'');say(c==='not_granted'||/denied|permission|grant/i.test(String(e&&e.message))?'Refresh needs permission to use your Claude Code Remote connector.':'Only the dashboard owner can start a refresh. The numbers update every morning by themselves.');btn.disabled=false}};
+ return true;
+}
+function drawIcon(desktop){try{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+ x.fillStyle='#bfe3ee';x.fillRect(0,0,256,256);x.fillStyle='#a8551b';x.beginPath();x.moveTo(20,210);x.lineTo(110,60);x.lineTo(160,140);x.lineTo(190,100);x.lineTo(240,210);x.closePath();x.fill();
+ x.strokeStyle='#d6127e';x.lineWidth=10;x.setLineDash([18,10]);x.beginPath();x.moveTo(40,200);x.lineTo(110,60);x.lineTo(190,100);x.stroke();
+ x.setLineDash([]);x.fillStyle='#13242e';x.fillRect(0,210,256,46);desktop.app.dock.setIcon(c.toDataURL('image/png')).catch(()=>{})}catch(e){}}
+</script>
+</body>
+</html>
